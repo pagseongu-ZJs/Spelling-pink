@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flashcard Writing Practice - Pastel Pink</title>
+    <style>
+        :root {
+            --primary: #ffb7c5; /* Sakura Pink */
+            --primary-dark: #f8a5b5;
+            --success: #b2e2f2; /* Pastel Blue */
+            --error: #ff9aa2; /* Pastel Red */
+            --bg: #fff5f7;
+            --text: #6d5d61;
+        }
+
+        body { 
+            font-family: 'Kanit', sans-serif; 
+            background: var(--bg); 
+            display: flex; 
+            justify-content: center; 
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            color: var(--text);
+        }
+
+        .container { 
+            width: 90%; 
+            max-width: 450px; 
+            background: white; 
+            padding: 2.5rem; 
+            border-radius: 30px; 
+            box-shadow: 0 15px 35px rgba(255, 183, 197, 0.2); 
+        }
+
+        h2 { text-align: center; color: var(--primary-dark); margin-bottom: 1.5rem; font-weight: 400; }
+
+        /* Input Styles */
+        input { 
+            width: 100%; 
+            padding: 15px; 
+            margin-top: 10px; 
+            border: 2px solid #ffe4e9; 
+            border-radius: 15px; 
+            box-sizing: border-box; 
+            outline: none;
+            transition: 0.3s;
+            background: #fffafa;
+        }
+        input:focus { border-color: var(--primary); background: white; }
+
+        /* Button Styles */
+        .btn { 
+            width: 100%; 
+            padding: 14px; 
+            border: none; 
+            border-radius: 15px; 
+            cursor: pointer; 
+            font-weight: bold; 
+            transition: all 0.3s ease; 
+            margin-top: 12px;
+            font-size: 1rem;
+        }
+        .btn-add { background: var(--primary); color: white; }
+        .btn-add:hover { background: var(--primary-dark); transform: translateY(-2px); }
+        
+        .btn-start { background: white; color: var(--primary-dark); border: 2px solid var(--primary); }
+        .btn-start:disabled { border-color: #eee; color: #ccc; cursor: not-allowed; }
+
+        /* Card Section */
+        .hidden { display: none; }
+        .card { 
+            background: #fffafb;
+            border: 2px dashed var(--primary); 
+            padding: 2.5rem 1.5rem; 
+            border-radius: 25px; 
+            text-align: center; 
+            margin-top: 20px; 
+        }
+        .hint { font-size: 1.8rem; color: var(--primary-dark); margin-bottom: 1.5rem; }
+        
+        .feedback { 
+            margin-top: 1.5rem; 
+            padding: 10px;
+            border-radius: 10px;
+            font-weight: bold; 
+            min-height: 24px;
+        }
+        .correct { color: #88d498; background: #f0fff4; }
+        .wrong { color: #fb6f92; background: #fff5f5; }
+        
+        .list-preview { text-align: center; margin-top: 20px; font-size: 0.85rem; color: #bcaaaa; }
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<div class="container">
+    <div id="setup-screen">
+        <h2>Spell practice ✨</h2>
+        <input type="text" id="word-input" placeholder="คำศัพท์ (เช่น Cherry)">
+        <input type="text" id="meaning-input" placeholder="คำแปล (เช่น เชอร์รี่)">
+        <button class="btn btn-add" onclick="addWord()">เพิ่มเข้าลิสต์</button>
+        
+        <div class="list-preview" id="list-preview">สะสมไว้แล้ว 0 คำ</div>
+        <button class="btn btn-start" id="start-btn" onclick="startPractice()" disabled>เริ่มฝึกฝน 🌸</button>
+    </div>
+
+    <div id="practice-screen" class="hidden">
+        <h2>ฝึกเขียนกันเถอะ!</h2>
+        <div class="card">
+            <div class="hint" id="current-hint">คำแปล</div>
+            <input type="text" id="answer-input" placeholder="พิมพ์คำศัพท์..." autocomplete="off">
+            <div id="feedback" class="feedback"></div>
+            <button class="btn btn-add" onclick="checkAnswer()">ส่งคำตอบ</button>
+            <button class="btn" style="background:none; color:#bcaaaa; font-size: 0.9rem;" onclick="nextWord()">ข้ามคำนี้</button>
+        </div>
+        <button class="btn" style="margin-top:20px; background:none; color:#ccc;" onclick="location.reload()">ยกเลิก/กลับหน้าแรก</button>
+    </div>
+</div>
+
+<script>
+    let vocabulary = [];
+    let currentIndex = 0;
+
+    // สร้างระบบเสียงแบบ Frequency (ไม่ต้องใช้ไฟล์ข้างนอก)
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    function playSound(type) {
+        const oscillator = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        oscillator.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+
+        if (type === 'correct') {
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(523.25, audioCtx.currentTime); // C5
+            oscillator.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.1); // A5
+            gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.3);
+        } else {
+            oscillator.type = 'triangle';
+            oscillator.frequency.setValueAtTime(200, audioCtx.currentTime); 
+            oscillator.frequency.linearRampToValueAtTime(100, audioCtx.currentTime + 0.2); 
+            gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.3);
+        }
+    }
+
+    function addWord() {
+        const word = document.getElementById('word-input').value.trim();
+        const meaning = document.getElementById('meaning-input').value.trim();
+
+        if (word && meaning) {
+            vocabulary.push({ word: word.toLowerCase(), meaning: meaning });
+            document.getElementById('word-input').value = '';
+            document.getElementById('meaning-input').value = '';
+            document.getElementById('list-preview').innerText = `สะสมไว้แล้ว ${vocabulary.length} คำ`;
+            document.getElementById('start-btn').disabled = false;
+            // ใส่เสียงเบาๆ ตอนกดเพิ่ม
+            playSound('correct'); 
+        }
+    }
+
+    function startPractice() {
+        document.getElementById('setup-screen').classList.add('hidden');
+        document.getElementById('practice-screen').classList.remove('hidden');
+        showCard();
+    }
+
+    function showCard() {
+        if (currentIndex < vocabulary.length) {
+            document.getElementById('current-hint').innerText = vocabulary[currentIndex].meaning;
+            document.getElementById('answer-input').value = '';
+            document.getElementById('feedback').innerText = '';
+            document.getElementById('feedback').className = 'feedback';
+            document.getElementById('answer-input').focus();
+        } else {
+            alert('เก่งมาก! ฝึกครบทุกคำแล้วนะคะ ✨');
+            location.reload();
+        }
+    }
+
+    function checkAnswer() {
+        const userAnswer = document.getElementById('answer-input').value.trim().toLowerCase();
+        const correctAnswer = vocabulary[currentIndex].word;
+        const feedback = document.getElementById('feedback');
+
+        if (userAnswer === correctAnswer) {
+            playSound('correct');
+            feedback.innerText = "ถูกต้องที่สุด! ✨";
+            feedback.className = "feedback correct";
+            setTimeout(nextWord, 1200);
+        } else {
+            playSound('wrong');
+            feedback.innerText = "ลองใหม่อีกนิดนะคนเก่ง";
+            feedback.className = "feedback wrong";
+        }
+    }
+
+    function nextWord() {
+        currentIndex++;
+        showCard();
+    }
+
+    document.getElementById('answer-input').addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') checkAnswer();
+    });
+</script>
+
+</body>
+</html>
